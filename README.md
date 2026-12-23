@@ -19,7 +19,8 @@ Also: sound in the preview, picture, SVG and audio import, undo and redo, and vi
 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/).
 2. Download manim-gui from [Releases](https://github.com/ppmpreetham/manim-gui/releases/latest), unpack it and open it.
 
-The first start takes a little longer, while uv downloads Manim.
+The first start takes a little longer, while uv downloads Manim. Then see the
+[keyboard and mouse shortcuts](docs/SHORTCUTS.md).
 
 <details>
 <summary>The system blocks it, or you want to build it yourself</summary>
@@ -56,32 +57,6 @@ claude mcp add manim-gui -- /path/to/manim-gui --mcp
 Then ask for an animation. Open its file in the window to watch it being made; Ctrl+Z takes back
 what you do not like.
 
-## Keys
-
-| | | | |
-| --- | --- | --- | --- |
-| <kbd>Space</kbd> | Play | <kbd>Ctrl</kbd> <kbd>Z</kbd> / <kbd>Y</kbd> | Undo, redo |
-| <kbd>←</kbd> <kbd>→</kbd> | One frame | <kbd>Ctrl</kbd> <kbd>D</kbd> | Duplicate |
-| <kbd>J</kbd> <kbd>K</kbd> | Previous, next key | <kbd>Ctrl</kbd> <kbd>A</kbd> | Select all |
-| <kbd>[</kbd> <kbd>]</kbd> | Trim to the playhead | <kbd>Esc</kbd> | Cancel a drag |
-
-<details>
-<summary>All of them</summary>
-
-| Key | Does | Key | Does |
-| --- | --- | --- | --- |
-| Home End | Start or end | Ctrl+[ Ctrl+] | Send backward, bring forward |
-| = - \ | Zoom in, out, all | H | Show or hide |
-| U | Only the selected layer's rows | Ctrl+F | Search the library |
-| Ctrl+N O S | New, open, save | Ctrl+M | Export a video |
-| Ctrl+I | Import a picture, SVG or sound | Delete | Delete |
-| Shift in a drag | Faster, or one axis, or 15° steps | Alt in a drag | Finer, or no snapping |
-| Ctrl or Shift, click | Select several | Right-click | Easing, Python, reset |
-
-On macOS, Ctrl is ⌘.
-
-</details>
-
 ## Good to know
 
 - A project is a plain Python scene, so you can always read it, change it and render it without the
@@ -90,4 +65,4 @@ On macOS, Ctrl is ⌘.
   It opens scenes made here, not any Manim file.
 - Handles in the picture do not follow a tilted 3D camera.
 
-[How it is built](docs/internals.md) · [MIT](LICENSE)
+[Shortcuts](docs/SHORTCUTS.md) · [How it is built](docs/internals.md) · [MIT](LICENSE)
