@@ -124,7 +124,7 @@ impl Player {
     pub fn catch_up(&mut self, project: &Project, path: &Path, dragging: bool) -> Result<()> {
         let Engine::Live(link) = &mut self.engine else { return Ok(()) };
         let revision = project.revision();
-        let want = Shot { revision, frame: (self.time * self.rate).round() as u32 };
+        let want = Shot { revision, frame: frame_at(self.time, self.rate) };
         let overtaken = self.taking.is_some_and(|taking| {
             self.waiting == 1
                 && (taking != revision || (self.playing.is_none() && self.shown != Some(want)))
@@ -210,6 +210,11 @@ impl Player {
     }
 }
 
+/// The first frame that is not before a time, so that what starts then is in it.
+fn frame_at(time: f32, rate: f32) -> u32 {
+    (time * rate - 0.01).ceil() as u32
+}
+
 /// The largest bounds of a shape inside others, in the middle of them.
 pub fn fit(outer: Bounds<Pixels>, aspect: f32) -> Bounds<Pixels> {
     let width = outer.size.width.min(outer.size.height * aspect).max(px(1.));
@@ -219,4 +224,18 @@ pub fn fit(outer: Bounds<Pixels>, aspect: f32) -> Bounds<Pixels> {
 /// Starts an engine for a player.
 pub fn boot() -> Result<(Engine, Answers)> {
     Link::start().map(|(link, answers)| (Engine::Booting(link), answers))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::frame_at;
+
+    #[test]
+    fn the_frame_shown_is_never_before_the_playhead() {
+        for step in 0..3600_u32 {
+            let time = step as f32 / 60.;
+            assert_eq!(frame_at(time, 60.), step);
+            assert_eq!(frame_at(time, 30.), step.div_ceil(2));
+        }
+    }
 }

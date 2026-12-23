@@ -22,6 +22,8 @@ from manimgx.audio.sound import Sound
 
 ANGLES = {"phi", "theta", "gamma"}
 TRACKERS = ANGLES | {"zoom", "focal_distance"}
+NEAR = 0.0006
+"""Projects keep times to the millisecond, so a frame may be this much before what starts on it."""
 POSE = {"position": (0, 0, 0), "anchor": (0, 0, 0), "rotation": 0, "scale": 1, "opacity": 1}
 """The transform every layer has, over the parameters of its class."""
 
@@ -292,7 +294,7 @@ class Timeline:
         layers = self.layers.values()
         for layer in layers:
             layer.unpose()
-        while self.calls and self.calls[0][0] <= t:
+        while self.calls and self.calls[0][0] <= t + NEAR:
             self.cursor, call = self.calls.pop(0)
             call()
         self.look(t)
@@ -301,7 +303,7 @@ class Timeline:
             if id(layer.mobject) not in busy:
                 layer.rebuild(t)
             self.span(layer, t)
-        for clip in [clip for clip in self.clips if clip.start <= t]:
+        for clip in [clip for clip in self.clips if clip.start <= t + NEAR]:
             self.run(clip, t)
         for layer in layers:
             if not layer.on:  # whatever a clip has brought in
@@ -312,8 +314,8 @@ class Timeline:
 
     def span(self, layer, t):
         """Put the layer in the scene when its time comes, and note when it is over."""
-        visible = (layer.solo if self.soloed else not layer.hidden) and layer.start <= t
-        on = visible and (t < layer.end or layer.end >= self.duration)
+        visible = (layer.solo if self.soloed else not layer.hidden) and layer.start <= t + NEAR
+        on = visible and (t + NEAR < layer.end or layer.end >= self.duration)
         if on and not layer.on and id(layer.mobject) not in self.pending:
             self.add(layer.mobject)
         layer.on = on
@@ -324,8 +326,8 @@ class Timeline:
             clip.playing = True
             self.pending -= {id(x) for x in clip.brings()}
             self.open(animation, clip.start)
-        if t < clip.end:
-            animation.interpolate((t - clip.start) / (clip.end - clip.start))
+        if t + NEAR < clip.end:
+            animation.interpolate(max(0, t - clip.start) / (clip.end - clip.start))
         else:
             animation.finish()
             animation.clean_up_from_scene(self)
