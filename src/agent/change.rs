@@ -96,7 +96,7 @@ fn entry(project: &Project, what: &str, on: Option<usize>) -> Tried<&'static Ent
         .and_then(|class| method(class, what))
         .or_else(|| find(what))
         .or_else(|| call(what))
-        .ok_or_else(|| format!("ManimGX has no {what:?} for that; `find` lists what it has"))
+        .ok_or_else(|| format!("Manim has no {what:?} for that; `find` lists what it has"))
 }
 
 fn set(project: &mut Project, of: Target, edit: &Value) -> Tried<()> {

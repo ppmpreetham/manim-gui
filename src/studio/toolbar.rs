@@ -76,7 +76,7 @@ impl Studio {
                     .menu("Only the selected layer's clips", Box::new(Compact))
                     .menu("Light or dark", Box::new(Appearance))
                     .separator()
-                    .menu("Restart ManimGX", Box::new(Restart))
+                    .menu("Restart Manim", Box::new(Restart))
             }))
             .child(
                 command::<Undo>("undo", IconName::Undo2, "Undo")
@@ -113,8 +113,8 @@ impl Studio {
     pub(super) fn status_bar(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let quiet = cx.theme().muted_foreground;
         let state = match (&self.player.engine, &self.player.fault) {
-            (Engine::Booting(_), _) => "Starting ManimGX…".into(),
-            (Engine::Gone, _) => "ManimGX is not running. Restart it from the View menu.".into(),
+            (Engine::Booting(_), _) => "Starting Manim…".into(),
+            (Engine::Gone, _) => "Manim is not running. Restart it from the View menu.".into(),
             (Engine::Live(_), Some(fault)) => {
                 label(format_args!("Line {}: {}", fault.line, fault.message))
             }

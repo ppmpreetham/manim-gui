@@ -1,6 +1,9 @@
 [package]
 name = "manim-gui"
 version = "0.1.0"
+description = "A motion editor for Manim"
+license = "MIT"
+repository = "https://github.com/ppmpreetham/manim-gui"
 edition = "2024"
 
 [dependencies]

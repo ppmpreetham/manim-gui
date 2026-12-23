@@ -102,7 +102,7 @@ impl Studio {
     /// The editor, with the project of a file if it is given one.
     pub fn new(file: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx));
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search all of ManimGX"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search all of Manim"));
         let subscriptions = [
             cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
@@ -163,7 +163,7 @@ impl Studio {
                 Self::listen(answers, window, cx);
             }
             Err(error) => self.report(
-                Notification::error(label(format_args!("ManimGX needs `uv` to run: {error}")))
+                Notification::error(label(format_args!("Manim needs `uv` to run: {error}")))
                     .autohide(false),
                 window,
                 cx,

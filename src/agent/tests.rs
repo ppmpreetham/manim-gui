@@ -38,7 +38,7 @@ fn a_scene_is_made_of_edits() {
 #[test]
 fn what_cannot_be_is_told() {
     for (edit, why) in [
-        (json!({ "do": "add", "what": "Sqare" }), "ManimGX has no"),
+        (json!({ "do": "add", "what": "Sqare" }), "Manim has no"),
         (json!({ "do": "add", "what": "FadeIn" }), "needs a layer"),
         (json!({ "do": "add", "what": "Circle", "name": "square" }), "cannot be named"),
         (json!({ "do": "add", "what": "Circle", "start": 2, "end": 1 }), "cannot be from"),
@@ -75,7 +75,7 @@ fn the_catalog_is_searched() {
     let circle = find("circle");
     assert!(circle.contains("Circle (layer): ") && circle.contains("radius: Number"));
     assert!(circle.contains("\nArrowCircleTip (layer): "));
-    assert!(find("nothing like it").starts_with("ManimGX has nothing"));
+    assert!(find("nothing like it").starts_with("Manim has nothing"));
 }
 
 #[test]

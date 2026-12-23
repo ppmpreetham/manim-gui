@@ -1,4 +1,4 @@
-//! Manim GUI: a motion editor for ManimGX, whose projects are ManimGX scenes.
+//! manim-gui: a motion editor for Manim, whose projects are Manim scenes.
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 

@@ -1,4 +1,4 @@
-"""Manim GUI's timeline for ManimGX: layers, clips and keyframes over an ordinary scene.
+"""manim-gui's timeline for ManimGX: layers, clips and keyframes over an ordinary scene.
 
 A project file imports `Timeline` from here, so `manimgx render project.py` works without the
 editor. Run as a program, this file is the editor's preview worker (see `serve`).

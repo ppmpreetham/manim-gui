@@ -25,9 +25,9 @@ type Tried<T> = Result<T, String>;
 const LISTED: usize = 60;
 
 const GUIDE: &str = "\
-Makes and edits animations: Manim GUI projects, which are ManimGX scenes in Python.
-Work in a loop: `find` what ManimGX has, `edit` the project, `look` at a few times of it, fix, and \
-`export` at the end. The user may have the same file open in the Manim GUI window; it shows each \
+Makes and edits animations: manim-gui projects, which are Manim scenes in Python (`import manimgx as m`).
+Work in a loop: `find` what Manim has, `edit` the project, `look` at a few times of it, fix, and \
+`export` at the end. The user may have the same file open in the manim-gui window; it shows each \
 edit at once, and they can undo it there.
 A project is a list of records over a timeline, numbered from 0:
 - layer: a mobject with a name, shown from its start to its end. Later layers are in front.
@@ -147,7 +147,7 @@ impl Agent {
         request: impl FnOnce(&mut Link<Ready>) -> Done<()>,
         wanted: impl Fn(Answer<'_>) -> Option<Value>,
     ) -> Tried<Value> {
-        let gone = |error| format!("ManimGX does not run, which needs `uv`: {error}");
+        let gone = |error| format!("Manim does not run, which needs `uv`: {error}");
         let (mut link, mut answers) = match self.engine.take() {
             Some(engine) => engine,
             None => start().map_err(gone)?,
@@ -186,7 +186,7 @@ fn said(text: &str) -> Value {
 fn open(path: &Path) -> Tried<Project> {
     let source = read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
     Project::parse(&source)
-        .ok_or_else(|| "that scene was not made with Manim GUI: it has no `Timeline`".into())
+        .ok_or_else(|| "that scene was not made with manim-gui: it has no `Timeline`".into())
 }
 
 /// The project as the editor reads it: its settings, then its records with their numbers.
@@ -221,7 +221,7 @@ fn find(query: &str) -> String {
     if more > 0 {
         let _ = writeln!(out, "and {more} more: search for something narrower");
     }
-    if out.is_empty() { "ManimGX has nothing by that name.".into() } else { out }
+    if out.is_empty() { "Manim has nothing by that name.".into() } else { out }
 }
 
 fn about(out: &mut String, entry: &Entry) {
@@ -244,7 +244,7 @@ fn tools() -> Value {
         {
             "name": "find",
             "description": "Finds shapes, animations, methods, colors' functions and scene calls of \
-                ManimGX by a part of their name. The full name also gives every parameter.",
+                Manim by a part of their name. The full name also gives every parameter.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "query": { "type": "string" } },

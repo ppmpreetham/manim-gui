@@ -103,7 +103,7 @@ impl Studio {
         match read_to_string(&path).map(|source| Project::parse(&source)) {
             Ok(Some(project)) => self.show(project, Some(path), cx),
             Ok(None) => {
-                let note = "That scene was not made with Manim GUI: it has no `Timeline`.";
+                let note = "That scene was not made with manim-gui: it has no `Timeline`.";
                 self.report(Notification::error(note), window, cx);
             }
             Err(error) => self.report(Notification::error(label(error)), window, cx),

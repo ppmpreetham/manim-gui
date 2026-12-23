@@ -1,4 +1,4 @@
-"""Made with Manim GUI: `manimgx render` renders it, and the editor opens it again."""
+"""Made with manim-gui: `manimgx render` renders it, and the editor opens it again."""
 
 import manimgx as m
 import numpy as np

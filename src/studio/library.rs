@@ -97,7 +97,7 @@ impl Studio {
             )
             .child(uniform_list("stock", count, rows).flex_1())
             .when(count == 0, |panel| {
-                let note = "ManimGX has nothing by that name.";
+                let note = "Manim has nothing by that name.";
                 panel.child(div().absolute().top_24().px_3().text_color(quiet).child(note))
             })
     }
