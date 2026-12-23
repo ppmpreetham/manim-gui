@@ -16,6 +16,8 @@ use gpui_kit::{
 pub(super) enum Gesture {
     /// The playhead.
     Seek,
+    /// A color, on the picker.
+    Pick(Field),
     /// A number, by a control of it.
     Scrub(Slot, f32),
     /// A record in time.
@@ -76,6 +78,7 @@ impl Studio {
         let now = self.player.time;
         match gesture {
             Gesture::Seek => {}
+            Gesture::Pick(field) => self.pick_color(field, to),
             Gesture::Scrub(slot, from) => {
                 let pace = if keys.shift {
                     10.

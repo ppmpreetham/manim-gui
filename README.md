@@ -32,6 +32,8 @@ To use a Python that already has `manimgx==0.1.1`, name it in `MANIM_GUI_PYTHON`
   value adds or changes a key. Right-click a key for its easing.
 - **Transform**: drag a layer to move it, a corner to scale it, the knob to turn it. Shift keeps to
   one axis, or to steps of 15°.
+- **Color**: click a color to pick it on a wheel, a ring or the CIE chart, to type it as HEX, RGB,
+  HSL or OKLCH, or to take one of ManimGX's.
 - **Hear**: play, and the scene's sound plays along; the speaker beside the clock mutes it.
 - **Time**: drag bars and keys; they snap to each other and to frames unless Alt is held. Ctrl with
   the wheel zooms.

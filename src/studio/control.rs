@@ -7,11 +7,11 @@ use super::{
     label::label,
 };
 use crate::{
-    catalog::{COLORS, EASINGS, Role, Type, bare, shelf},
+    catalog::{EASINGS, Role, Type, bare, shelf},
     project::{Field, HOLD, KeyPart, Project, Value, unquoted},
 };
 use gpui_kit::{
-    AnyElement, Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement,
+    Anchor, AnyElement, Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement,
     SharedString, Stateful, StatefulInteractiveElement, Styled,
     assets::IconName,
     component::{
@@ -20,6 +20,7 @@ use gpui_kit::{
         h_flex,
         input::Input,
         menu::{DropdownMenu, PopupMenu},
+        popover::Popover,
         switch::Switch,
     },
     div,
@@ -70,7 +71,7 @@ impl Studio {
     pub(super) fn control(&self, field: Field, cx: &mut Context<Self>) -> AnyElement {
         let whole = Slot::from(field);
         if self.is_typing(field) {
-            return Input::new(&self.input).xsmall().into_any_element();
+            return Input::new(&self.input).xsmall().focus_bordered(false).into_any_element();
         }
         let kind = self.project.kind_of(field);
         let value = self.project.read(field, self.player.time);
@@ -86,7 +87,7 @@ impl Studio {
                     this.write(field, if *on { "True" } else { "False" }, cx);
                 }))
                 .into_any_element(),
-            (Type::Color, _) => self.color(field, value, &shown).into_any_element(),
+            (Type::Color, _) => self.color(field, value, &shown, cx).into_any_element(),
             (_, Value::Point(_)) if auto => self.text(whole, Value::Code(AUTO), cx),
             (_, Value::Point(point)) => h_flex()
                 .w_full()
@@ -129,7 +130,7 @@ impl Studio {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if self.editing.is_some_and(|editing| editing.slot == slot) {
-            return Input::new(&self.input).xsmall().into_any_element();
+            return Input::new(&self.input).xsmall().focus_bordered(false).into_any_element();
         }
         let from = value.number().unwrap_or_default();
         self.cell(slot.axis.unwrap_or_default(), shown, cx)
@@ -177,40 +178,39 @@ impl Studio {
             .child(shown)
     }
 
-    /// A color: its swatch, over a menu of those that have a name.
-    fn color(&self, field: Field, value: Value<'_>, shown: &str) -> impl IntoElement + use<> {
+    /// A color: its swatch, which opens the picker.
+    fn color(
+        &self,
+        field: Field,
+        value: Value<'_>,
+        shown: &str,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let filled = match value {
             Value::Color(color) if shown != AUTO => Some(rgb(color)),
             _ => None,
         };
         let shown = SharedString::new(bare(shown).trim_matches('"'));
-        Button::new("color")
-            .ghost()
-            .xsmall()
-            .child(
-                h_flex()
-                    .gap_2()
-                    .child(
-                        div()
-                            .size_4()
-                            .rounded_sm()
-                            .border_1()
-                            .border_color(white().opacity(0.2))
-                            .when_some(filled, |swatch, color| swatch.bg(color)),
-                    )
-                    .child(shown),
-            )
-            .dropdown_menu(move |menu, _, _| {
-                let menu = typed(menu, field).scrollable(true);
-                COLORS.iter().fold(menu, |menu, swatch| {
-                    let source = SharedString::new_static(swatch.source);
-                    menu.menu_element(Box::new(Edit::Write(field, source)), move |_, _| {
-                        h_flex()
-                            .gap_2()
-                            .child(div().size_4().rounded_sm().bg(rgb(swatch.rgb)))
-                            .child(bare(swatch.source))
-                    })
-                })
+        let swatch = div()
+            .size_4()
+            .rounded_sm()
+            .border_1()
+            .border_color(white().opacity(0.2))
+            .when_some(filled, |swatch, color| swatch.bg(color));
+        let button =
+            Button::new("open").ghost().xsmall().child(h_flex().gap_2().child(swatch).child(shown));
+        let studio = cx.entity();
+        Popover::new("color")
+            .anchor(Anchor::TopLeft)
+            .boundary(self.room)
+            .trigger(button)
+            .on_open_change(cx.listener(move |this, open: &bool, window, cx| {
+                if *open {
+                    this.open_picker(field, window, cx);
+                }
+            }))
+            .content(move |_, window, cx| {
+                studio.update(cx, |this, cx| this.palette(field, window, cx).into_any_element())
             })
     }
 

@@ -86,7 +86,11 @@ impl Studio {
                     .border_b_1()
                     .border_color(cx.theme().border)
                     .child(
-                        Input::new(&self.search).small().cleanable(true).prefix(IconName::Search),
+                        Input::new(&self.search)
+                            .small()
+                            .focus_bordered(false)
+                            .cleanable(true)
+                            .prefix(IconName::Search),
                     )
                     .child(h_flex().justify_between().children(tabs)),
             )

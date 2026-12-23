@@ -258,7 +258,7 @@ impl Studio {
             .when(inner, |name| name.pl_8().text_color(cx.theme().muted_foreground))
             .child(icon)
             .child(if typed {
-                Input::new(&self.input).xsmall().into_any_element()
+                Input::new(&self.input).xsmall().focus_bordered(false).into_any_element()
             } else {
                 div().flex_1().truncate().child(text).into_any_element()
             })

@@ -12,6 +12,7 @@ mod label;
 mod lanes;
 mod library;
 mod media;
+mod picker;
 mod player;
 mod timeline;
 mod toolbar;
@@ -42,6 +43,7 @@ use gpui_kit::{
 };
 use label::label;
 use library::Shelf;
+use picker::Picker;
 use player::{Engine, Player, boot};
 use std::{
     fmt::Display,
@@ -70,12 +72,15 @@ pub struct Studio {
     editing: Option<Editing>,
     input: Entity<InputState>,
     search: Entity<InputState>,
+    picker: Picker,
     shelf: Shelf,
     /// Whether only the selected layer's clips and keys are listed.
     compact: bool,
     /// Where the pointer was pressed, and whether it has dragged something since.
     press: Point<Pixels>,
     dragging: bool,
+    /// The inside of the window, the picture's part of it, and the timeline's.
+    room: Bounds<Pixels>,
     stage: Bounds<Pixels>,
     track: Bounds<Pixels>,
     zoom: f32,
@@ -116,10 +121,12 @@ impl Studio {
             editing: None,
             input,
             search,
+            picker: Picker::new(window, cx),
             shelf: Shelf::Shapes,
             compact: false,
             press: Point::default(),
             dragging: false,
+            room: Bounds::default(),
             stage: Bounds::default(),
             track: Bounds::default(),
             zoom: 1.,
@@ -222,6 +229,7 @@ impl Studio {
 
 impl Render for Studio {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.room.size = window.viewport_size();
         if self.player.is_playing() {
             self.player.tick(self.project.duration());
             cx.on_next_frame(window, |_, _, cx| cx.notify());
