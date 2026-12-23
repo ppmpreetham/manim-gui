@@ -15,8 +15,8 @@ use crate::{
     project::{Field, Record, Verb},
 };
 use gpui_kit::{
-    AnyElement, Bounds, ClickEvent, Context, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, Pixels, ScrollDelta, ScrollEvent, SharedString,
+    AnyElement, Bounds, ClickEvent, Context, InteractiveElement, IntoElement, Modifiers,
+    MouseButton, MouseDownEvent, ParentElement, Pixels, ScrollDelta, ScrollEvent, SharedString,
     StatefulInteractiveElement, Styled, Window,
     assets::IconName,
     base::ElementExt,
@@ -165,7 +165,7 @@ impl Studio {
         };
         let record = at.and_then(|at| self.project.record(at));
         let selection = at.map_or(Selection::Camera, Selection::Record);
-        let chosen = self.selection == selection || (at.is_some() && self.selected() == at);
+        let chosen = self.chosen.has(selection) || (at.is_some() && self.selected() == at);
         let layer = at.and_then(|at| self.project.layer_of(at));
         let wrong = at.is_some() && self.faulty() == at;
         h_flex()
@@ -179,19 +179,26 @@ impl Studio {
             .when(wrong, |line| line.bg(cx.theme().danger.opacity(0.2)))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, _, window, cx| {
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     this.focus.focus(window, cx);
-                    this.select(selection, cx);
+                    match at {
+                        Some(to) if event.modifiers.shift => this.select_to(to, cx),
+                        Some(_) => this.press_on(selection, event.modifiers, cx),
+                        None => this.select(selection, cx),
+                    }
                 }),
             )
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, _, _, cx| {
                     if at.is_none() || this.selected() != at {
-                        this.select(selection, cx);
+                        this.press_on(selection, Modifiers::default(), cx);
                     }
                 }),
             )
+            .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                this.click_on(selection, event.modifiers(), cx);
+            }))
             .drag_over::<Goods>(|style, _, _, cx| style.bg(cx.theme().drop_target))
             .on_drop(cx.listener(move |this, goods: &Goods, window, cx| {
                 let place = window.mouse_position().x;
@@ -303,6 +310,9 @@ impl Studio {
                 _ => "Show or hide",
             })
             .selected(on)
-            .on_click(cx.listener(move |this, _, _, cx| this.toggle(at, flag, cx)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.toggle(at, flag, cx);
+            }))
     }
 }

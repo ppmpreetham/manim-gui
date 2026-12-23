@@ -12,6 +12,15 @@ pub(super) enum Lane {
     Record(usize, bool),
 }
 
+impl Lane {
+    pub const fn record(self) -> Option<usize> {
+        match self {
+            Self::Camera => None,
+            Self::Record(at, _) => Some(at),
+        }
+    }
+}
+
 impl Studio {
     /// The rows of the timeline: the camera with what the scene is told, then the layers from front
     /// to back, each with what acts on it. A value that holds for all time has no row.

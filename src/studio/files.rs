@@ -1,8 +1,7 @@
 //! Projects on the disk, and the videos made of them.
 
-use super::{Selection, Studio, label::label};
+use super::{Selection, Studio, disk::written, label::label};
 use crate::{
-    config::{RUNTIME, RUNTIME_FILE},
     engine::{Answer, Answers, Booting, Link, Ready},
     project::Project,
 };
@@ -11,8 +10,7 @@ use gpui_kit::{
     component::notification::Notification,
 };
 use std::{
-    fs::{read_to_string, write},
-    io::Result,
+    fs::read_to_string,
     path::{Path, PathBuf},
 };
 
@@ -74,8 +72,9 @@ impl Studio {
     fn show(&mut self, project: Project, path: Option<PathBuf>, cx: &mut Context<Self>) {
         self.project = project.after(self.project.revision());
         self.saved = self.project.revision();
+        self.written = path.as_deref().and_then(written);
         self.path = path;
-        self.selection = Selection::Project;
+        self.chosen.set(Selection::Project);
         self.player.time = 0.;
         cx.notify();
     }
@@ -114,8 +113,9 @@ impl Studio {
     pub(super) fn save(&mut self, then: Then, window: &mut Window, cx: &mut Context<Self>) {
         self.commit(window, cx);
         let Some(path) = &self.path else { return self.save_as(then, window, cx) };
-        match save_to(path, self.project.source()) {
+        match self.project.save_to(path) {
             Ok(()) => {
+                self.written = written(path);
                 self.saved = self.project.revision();
                 then(self, window, cx);
             }
@@ -230,10 +230,4 @@ impl Studio {
             _ => None,
         }
     }
-}
-
-/// Writes a project, and beside it the runtime it imports, so that it renders by itself.
-fn save_to(path: &Path, source: &str) -> Result<()> {
-    write(path, source)?;
-    write(path.with_file_name(RUNTIME_FILE), RUNTIME)
 }

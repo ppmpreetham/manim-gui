@@ -22,8 +22,30 @@ cargo run --release -- scene.py  # one that was saved
 
 To use a Python that already has `manimgx==0.1.1`, name it in `MANIM_GUI_PYTHON`.
 
+## Let an agent use it
+
+`manim-gui --mcp` is the editor without its window: a server of the
+[Model Context Protocol](https://modelcontextprotocol.io) for Claude Code, Codex, Cursor and others.
+
+```sh
+cargo build --release
+claude mcp add manim-gui -- /full/path/to/target/release/manim-gui --mcp
+```
+
+| Tool | Does |
+| --- | --- |
+| `find` | Looks up shapes, animations and methods of ManimGX, with their parameters |
+| `read` | Reads a project, its records numbered |
+| `edit` | Adds, sets, keys and removes, all of it or nothing |
+| `look` | Shows the picture at a time, or what is wrong and at which line |
+| `export` | Writes the video |
+
+Open the same file in the window to watch: what an agent, or a text editor, writes to it shows at
+once, and Ctrl+Z takes it back.
+
 ## Use it
 
+- **See**: rest the pointer on a shape or an animation in the library to see what it looks like.
 - **Add**: drag from the library onto the picture, a layer or the timeline, or double-click.
 - **Import**: drop an SVG, a picture or a sound on the window, or press Ctrl+I.
 - **Change**: drag a number sideways (Shift is faster, Alt is finer) or click it to type. Right-click
@@ -32,6 +54,9 @@ To use a Python that already has `manimgx==0.1.1`, name it in `MANIM_GUI_PYTHON`
   value adds or changes a key. Right-click a key for its easing.
 - **Transform**: drag a layer to move it, a corner to scale it, the knob to turn it. Shift keeps to
   one axis, or to steps of 15°.
+- **Select several**: Ctrl or Shift with a click, a frame drawn around them in the picture, or
+  Ctrl+A. They move, trim, hide, copy and go together, and a value given to one is given to all.
+- **Change your mind**: Esc during any drag puts back what it was.
 - **Color**: click a color to pick it on a wheel, a ring or the CIE chart, to type it as HEX, RGB,
   HSL or OKLCH, or to take one of ManimGX's.
 - **Hear**: play, and the scene's sound plays along; the speaker beside the clock mutes it.
@@ -45,6 +70,7 @@ To use a Python that already has `manimgx==0.1.1`, name it in `MANIM_GUI_PYTHON`
 | J K | Previous or next key | Ctrl+[ Ctrl+] | Send backward, bring forward |
 | Home End | Start or end | [ ] | Trim the start or end to the playhead |
 | = - \ | Zoom in, out, all | H | Show or hide |
+| Ctrl+A, Esc | Select all layers, or nothing | Esc in a drag | Put it back |
 | U | Only the selected layer's rows | Ctrl+F | Search the library |
 | Ctrl+N O S | New, open, save | Ctrl+M | Export a video |
 
@@ -59,6 +85,7 @@ On macOS, Ctrl is ⌘.
 | `src/sound.rs` | Plays the mix ManimGX made of the scene's sound |
 | `src/engine.rs` | The link to the ManimGX process; its type says whether it is ready |
 | `src/studio` | The window |
+| `src/agent.rs` | The tools for agents |
 | `python/manim_gui.py` | The timeline runtime a project imports, and the preview's worker |
 | `python/catalog.py` | Writes `src/catalog/data.rs` from an installed ManimGX |
 

@@ -108,6 +108,11 @@ fn parse<'a>(source: &'a str, at: usize, line: &'a str) -> Option<Record<'a>> {
 }
 
 impl<'a> Record<'a> {
+    /// Its source.
+    pub fn text(&self) -> &'a str {
+        &self.source[self.span.start..self.span.end]
+    }
+
     /// The lines of its body.
     pub fn items(&self) -> impl Iterator<Item = Item<'a>> + use<'a> {
         let mut at = self.body.start + 1;

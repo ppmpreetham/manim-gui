@@ -67,7 +67,7 @@ impl Studio {
     /// What is selected, and what it is.
     fn heading(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let record = self.selected().and_then(|at| self.project.record(at));
-        let (title, doc) = match (&record, self.selection) {
+        let (title, doc) = match (&record, self.chosen.main()) {
             (_, Selection::Camera) => ("Camera".into(), "What the scene is seen through."),
             (Some(record), _) => {
                 let doc = record.entry().map_or("A property, over time.", |entry| entry.doc);
@@ -81,6 +81,7 @@ impl Studio {
             }
             _ => ("Project".into(), "Select something to see its parameters."),
         };
+        let others = self.chosen.count().saturating_sub(1);
         v_flex()
             .id("heading")
             .px_3()
@@ -88,7 +89,13 @@ impl Studio {
             .gap_1()
             .border_b_1()
             .border_color(cx.theme().border)
-            .child(div().font_semibold().truncate().child(title))
+            .child(h_flex().gap_2().child(div().font_semibold().truncate().child(title)).when(
+                others > 0,
+                |line| {
+                    let note = label(format_args!("and {others} more, changed together"));
+                    line.child(div().text_xs().text_color(cx.theme().blue).child(note))
+                },
+            ))
             .child(div().text_xs().text_color(cx.theme().muted_foreground).line_clamp(2).child(doc))
             .tooltip(move |window, cx| Tooltip::new(doc).build(window, cx))
     }
@@ -102,11 +109,11 @@ impl Studio {
 
     /// Everything there is to edit about what is selected.
     fn lines(&self) -> impl Iterator<Item = Line> {
-        let project = (self.selection == Selection::Project).then(|| {
+        let project = (self.chosen.main() == Selection::Project).then(|| {
             let scene = [Line::Heading("Scene"), Line::Field(Field::Scene)];
             scene.into_iter().chain(SETTINGS.iter().map(|param| Line::Field(Field::Setting(param))))
         });
-        let camera = (self.selection == Selection::Camera).then(|| {
+        let camera = (self.chosen.main() == Selection::Camera).then(|| {
             let props = CAMERA.iter().map(|param| Line::Field(Field::Prop(None, param)));
             once(Line::Heading("Camera")).chain(props)
         });
@@ -270,7 +277,7 @@ impl Studio {
                 cx.theme().muted_foreground
             })
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.edit(cx, |project, time| project.toggle_field_key(field, time));
+                this.toggle_key(field, cx);
             }))
     }
 }

@@ -1,4 +1,4 @@
-use super::{Field, KeyPart, Project, Quoted, Value, Verb, unquoted};
+use super::{Call, Field, KeyPart, Project, Quoted, Value, Verb, unquoted};
 use crate::catalog::{NAMES, POSE, SETTINGS, find, method};
 
 fn with_circle() -> Project {
@@ -273,4 +273,32 @@ fn undo_and_redo_walk_the_same_edits_until_a_new_one() {
     assert!(!project.can_redo() && !project.redo());
     while project.undo() {}
     assert_eq!(project.source(), Project::default().source());
+}
+
+#[test]
+fn a_call_gives_by_position_what_comes_before_the_rest() {
+    let call = Call(find("ApplyMethod").expect("an entry"), "it").to_string();
+    assert_eq!(call, "m.ApplyMethod(it.shift, m.UP)");
+    assert_eq!(Call(find("FadeIn").expect("an entry"), "it").to_string(), "m.FadeIn(it)");
+}
+
+#[test]
+fn an_outside_change_is_taken_on_as_one_step() {
+    let mut project = with_circle();
+    let before = project.source().to_owned();
+    let theirs = before
+        .replace("m.Circle, 0.0", "m.Ellipse, 1.0")
+        .replace("duration = 5.0", "duration = 9.5");
+    assert!(!project.take_on(&Project::parse(&before).expect("a project")));
+    assert!(project.take_on(&Project::parse(&theirs).expect("a project")));
+    assert_eq!(project.source(), theirs);
+    assert_eq!(project.duration(), 9.5);
+    assert!(project.undo());
+    assert_eq!(project.source(), before);
+    // text that repeats is not counted from both ends
+    let twice =
+        format!("{before}{}", before.split_at(before.find("        circle").expect("it")).1);
+    assert!(project.take_on(&Project::parse(&twice).expect("a project")));
+    assert_eq!(project.source(), twice);
+    assert!(project.undo() && project.source() == before);
 }

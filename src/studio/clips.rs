@@ -11,8 +11,8 @@ use crate::{
     project::{Field, HOLD, KeyPart, Record, Verb},
 };
 use gpui_kit::{
-    AnyElement, Context, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled,
+    AnyElement, ClickEvent, Context, Hsla, InteractiveElement, IntoElement, Modifiers, MouseButton,
+    MouseDownEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled,
     assets::IconName,
     component::{ActiveTheme, Icon, menu::ContextMenuExt},
     div, px,
@@ -28,9 +28,9 @@ impl Studio {
     ) -> AnyElement {
         let theme = cx.theme();
         match record.verb {
-            Verb::Layer => self.bar(at, record, theme.blue, cx),
-            Verb::Clip => self.bar(at, record, theme.green, cx),
-            Verb::Act => self.bar(at, record, theme.magenta, cx),
+            Verb::Layer => self.bar(record, theme.blue, cx),
+            Verb::Clip => self.bar(record, theme.green, cx),
+            Verb::Act => self.bar(record, theme.magenta, cx),
             Verb::Modify => div().into_any_element(),
             Verb::At => div()
                 .id("mark")
@@ -46,7 +46,7 @@ impl Studio {
                 .text_xs()
                 .cursor_move()
                 .child(SharedString::new(record.title()))
-                .on_drag(Gesture::Shift(at, record.start), unseen)
+                .on_drag(Gesture::Shift(record.start), unseen)
                 .into_any_element(),
             Verb::Track => {
                 let keys = record
@@ -59,8 +59,8 @@ impl Studio {
     }
 
     /// A bar from the start of a record to its end: dragged to move it, its ends to trim it.
-    fn bar(&self, at: usize, record: &Record<'_>, color: Hsla, cx: &Context<Self>) -> AnyElement {
-        let end = |id: &'static str, field: Field, from: f32| {
+    fn bar(&self, record: &Record<'_>, color: Hsla, cx: &Context<Self>) -> AnyElement {
+        let end = |id: &'static str, end: fn(usize) -> Field, from: f32| {
             div()
                 .id(id)
                 .absolute()
@@ -69,7 +69,7 @@ impl Studio {
                 .w(EDGE)
                 .cursor_ew_resize()
                 .hover(|style| style.bg(color))
-                .on_drag(Gesture::Trim(field, from), unseen)
+                .on_drag(Gesture::Trim(end, from), unseen)
         };
         let width = px((record.end - record.start) * self.scale()).max(px(3.));
         div()
@@ -89,9 +89,9 @@ impl Studio {
             .truncate()
             .cursor_move()
             .child(SharedString::new(record.title()))
-            .on_drag(Gesture::Shift(at, record.start), unseen)
-            .child(end("start", Field::Start(at), record.start).left_0())
-            .child(end("end", Field::End(at), record.end).right_0())
+            .on_drag(Gesture::Shift(record.start), unseen)
+            .child(end("start", Field::Start, record.start).left_0())
+            .child(end("end", Field::End, record.end).right_0())
             .into_any_element()
     }
 
@@ -104,7 +104,7 @@ impl Studio {
         holds: bool,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
-        let chosen = self.selection == Selection::Key(track, nth);
+        let chosen = self.chosen.has(Selection::Key(track, nth));
         let color = if chosen { cx.theme().primary } else { cx.theme().yellow };
         let icon = if holds { IconName::Square } else { IconName::Diamond };
         let select = Selection::Key(track, nth);
@@ -121,19 +121,23 @@ impl Studio {
             .child(Icon::new(icon).size(KEY_SIZE + px(4.)).text_color(color))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, _, window, cx| {
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
                     this.focus.focus(window, cx);
-                    this.select(select, cx);
+                    this.press_on(select, event.modifiers, cx);
                 }),
             )
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, _, _, cx| {
-                    this.select(select, cx);
+                    this.press_on(select, Modifiers::default(), cx);
                 }),
             )
-            .on_drag(Gesture::Key(track, nth, time), unseen)
+            .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                this.click_on(select, event.modifiers(), cx);
+            }))
+            .on_drag(Gesture::Shift(time), unseen)
             .context_menu(move |menu, _, _| {
                 let ease = Field::Key(track, nth, KeyPart::Ease);
                 let menu = menu

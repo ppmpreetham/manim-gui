@@ -2,7 +2,7 @@
 
 use super::{Selection, Studio, library::Shelf, media::needs_file};
 use crate::{
-    catalog::{COLORS, Curve, EASINGS, Entry, METHODS, Role, Swatch, Type, bare, shelf},
+    catalog::{COLORS, Curve, EASINGS, Entry, METHODS, Role, Swatch, Type, alike, bare, shelf},
     config::CLIP_LENGTH,
     project::{Call, Field, KeyPart, Verb, params},
 };
@@ -90,8 +90,7 @@ impl Goods {
 
     /// Whether its name has `query` in it, in any case.
     pub fn matches(self, query: &str) -> bool {
-        let mut parts = self.name().as_bytes().windows(query.len().max(1));
-        query.is_empty() || parts.any(|part| part.eq_ignore_ascii_case(query.as_bytes()))
+        alike(self.name(), query)
     }
 }
 
@@ -188,7 +187,7 @@ impl Studio {
     ) -> Option<usize> {
         let mut added = None;
         self.edit(cx, |project, _| added = project.add(entry, layer, span));
-        self.selection = Selection::Record(added?);
+        self.chosen.set(Selection::Record(added?));
         added
     }
 
@@ -246,7 +245,7 @@ impl Studio {
             return self.drop_on_layer(goods, window, cx);
         }
         let layer = self.selected_layer();
-        self.edit(cx, |project, time| {
+        self.edit_field(field, cx, |project, field, time| {
             project.write_with(field, time, |project, out| match goods {
                 Goods::Entry(entry) => {
                     write!(out, "{}", Call(entry, layer.map_or("", |at| project.name(at))))
@@ -269,7 +268,7 @@ impl Studio {
         match goods {
             Goods::Entry(entry) if entry.role == Role::Method && self.has_method(layer, entry) => {
                 self.insert(entry, layer, 0.0..0.0, cx);
-                self.selection = layer.map_or(Selection::Project, Selection::Record);
+                self.chosen.set(layer.map_or(Selection::Project, Selection::Record));
             }
             _ => self.use_goods(goods, window, cx),
         }
@@ -277,7 +276,7 @@ impl Studio {
 
     /// The easing of what is selected.
     pub(super) fn easing_field(&self) -> Option<Field> {
-        match self.selection {
+        match self.chosen.main() {
             Selection::Key(track, nth) => Some(Field::Key(track, nth, KeyPart::Ease)),
             Selection::Record(at) => {
                 let record = self

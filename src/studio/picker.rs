@@ -5,7 +5,7 @@
 mod surface;
 mod view;
 
-use super::{Studio, label::label};
+use super::{Studio, gesture::Gesture, label::label};
 use crate::{
     color::{Format, Hsv, Spelled, read},
     project::{Field, Value},
@@ -113,13 +113,18 @@ impl Studio {
         self.picker.color = self.picker.part.pick(self.picker.color, at.x / px(1.), at.y / px(1.));
         self.picker.clipped = false;
         let color = Value::Color(self.picker.color.code());
-        self.project.write_field(field, self.player.time, color);
+        let now = self.player.time;
+        self.chosen.each_field(&mut self.project, field, |project, own| {
+            project.write_field(own, now, color);
+        });
     }
 
     /// Begins to pick, which the drag that may follow goes on with.
     fn press_color(&mut self, field: Field, part: Part, at: Point<Pixels>, cx: &mut Context<Self>) {
+        self.before.chosen.copy(&self.chosen);
+        self.before.is_saved = !self.is_unsaved();
         self.project.begin();
-        self.dragging = true;
+        self.drag = Some(Gesture::Pick(field));
         self.picker.part = part;
         self.pick_color(field, at);
         cx.notify();

@@ -68,12 +68,19 @@ impl Studio {
         let source = typed.trim();
         let value = match slot.axis {
             _ if !raw => Typed::Text(Quoted(&typed)),
-            Some(_) => Typed::Value(slot.put(&self.project, time, Value::Number(parsed(source)))),
+            Some(_) => {
+                let number = Value::Number(parsed(source));
+                if slot.put(&self.project, time, number) != self.project.read(slot.field, time) {
+                    self.project.begin();
+                    self.put(slot, number);
+                }
+                return cx.notify();
+            }
             None if *self.project.kind_of(slot.field) == Type::Color => Typed::Value(color(source)),
             None => Typed::Value(Value::Code(source)),
         };
         if raw && source.is_empty() {
-            self.edit(cx, |project, _| project.reset(slot.field));
+            self.edit_field(slot.field, cx, |project, field, _| project.reset(field));
         } else if label(self.project.read(slot.field, time)) != label(&value) {
             self.write(slot.field, value, cx);
         }

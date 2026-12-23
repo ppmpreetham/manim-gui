@@ -51,7 +51,7 @@ impl Studio {
             }
         }
         let release = |this: &mut Self, cx: &mut Context<Self>| {
-            this.dragging = false;
+            this.drag = None;
             cx.notify();
         };
         v_flex()

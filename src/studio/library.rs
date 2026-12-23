@@ -2,6 +2,7 @@
 
 use super::{
     Studio,
+    glance::is_seen,
     goods::{Goods, Label},
     label::{Words, label},
 };
@@ -144,6 +145,7 @@ impl Studio {
             Row::Goods(at, goods) => (at, goods),
         };
         let doc = goods.doc();
+        let studio = cx.entity().downgrade();
         let icon = match goods {
             Goods::Color(swatch) => {
                 div().size_4().rounded_sm().bg(rgb(swatch.rgb)).into_any_element()
@@ -156,7 +158,14 @@ impl Studio {
             .active(|style| style.bg(cx.theme().list_active))
             .child(div().text_color(cx.theme().muted_foreground).child(icon))
             .child(div().truncate().child(goods.name()))
-            .tooltip(move |window, cx| Tooltip::new(doc).build(window, cx))
+            .tooltip(move |window, cx| {
+                let entry = if let Goods::Entry(entry) = goods { Some(entry) } else { None };
+                let seen = entry.filter(|entry| is_seen(entry));
+                seen.and_then(|entry| {
+                    studio.update(cx, |this, cx| this.glance(entry, window, cx)).ok()
+                })
+                .unwrap_or_else(|| Tooltip::new(doc).build(window, cx))
+            })
             .on_drag(goods, Label::of)
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.click_count() == 2 {

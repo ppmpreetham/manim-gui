@@ -102,6 +102,12 @@ impl Entry {
     }
 }
 
+/// Whether a name has `query` in it, in any case.
+pub fn alike(name: &str, query: &str) -> bool {
+    let mut parts = name.as_bytes().windows(query.len().max(1));
+    query.is_empty() || parts.any(|part| part.eq_ignore_ascii_case(query.as_bytes()))
+}
+
 /// A name without the module before it.
 pub fn bare(source: &str) -> &str {
     source.strip_prefix("m.").unwrap_or(source)

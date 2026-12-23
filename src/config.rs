@@ -1,6 +1,7 @@
 //! The values the editor is tuned by.
 
-use gpui_kit::{Pixels, px};
+use gpui_kit::{Pixels, Size, px};
+use std::time::Duration;
 
 /// The variable that names the Python to run ManimGX with, in place of `uv`.
 pub const PYTHON: &str = "MANIM_GUI_PYTHON";
@@ -53,6 +54,15 @@ pub const MEDIA: &[(&str, &str)] = &[
     ("ogg", "Sound"),
     ("flac", "Sound"),
 ];
+
+/// How large the picture of something in the library is, how many frames a second it has if it
+/// moves, and for how many it rests at its end. The runtime draws it (`GLANCE` there).
+pub const GLANCE: Size<Pixels> = Size { width: px(256.), height: px(144.) };
+pub const GLANCE_RATE: u64 = 15;
+pub const GLANCE_REST: usize = 8;
+
+/// How often the file of the project is looked at for changes from outside.
+pub const WATCH: Duration = Duration::from_millis(400);
 
 /// How long a new clip lasts, in seconds.
 pub const CLIP_LENGTH: f32 = 1.;

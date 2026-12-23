@@ -4,7 +4,9 @@ A project file imports `Timeline` from here, so `manimgx render project.py` work
 editor. Run as a program, this file is the editor's preview worker (see `serve`).
 """
 
+import base64
 import contextlib
+import inspect
 import math
 import os
 import queue
@@ -13,6 +15,7 @@ import sys
 import tempfile
 import threading
 import traceback
+import zlib
 from fractions import Fraction
 
 import manimgx as m
@@ -22,6 +25,8 @@ from manimgx.animation.transform import Compositor
 from manimgx.audio.sound import Clip as SoundClip
 from manimgx.audio.sound import Sound
 
+GLANCE = 320, 180, 15
+"""The width, height and frame rate of what is shown of something in the library."""
 ANGLES = {"phi", "theta", "gamma"}
 TRACKERS = ANGLES | {"zoom", "focal_distance"}
 NEAR = 0.0006
@@ -383,7 +388,7 @@ class Timeline:
 
 # ── the preview worker ────────────────────────────────────────────────────────
 PREVIEW_HEIGHT, PREVIEW_FPS = 720, 30
-READY, TAKE, BOXES, FRAME, CUT, FAILED, PROGRESS, EXPORTED, SOUND = range(9)
+READY, TAKE, BOXES, FRAME, CUT, FAILED, PROGRESS, EXPORTED, SOUND, LOOK, PICTURE = range(11)
 MIX = []
 """The file of the last mix, for as long as the editor may play it."""
 
@@ -403,7 +408,7 @@ def forget():
             os.unlink(MIX.pop())
 
 
-def mix(film):
+def write_sound(film):
     """Write the film's sound to a file of its own, in stereo, and tell the editor where it is."""
     forget()
     if (sound := film.soundtrack()) is None:
@@ -429,7 +434,69 @@ def load(source, path):
     )  # fmt: skip
 
 
-def record(source, path, stale, still=None):
+def subject(kind):
+    """What an animation is shown on: a square, unless it is one of text, numbers or arrows."""
+    names = inspect.signature(kind).parameters if isinstance(kind, type) else {}
+    if "Tex" in kind.__name__:
+        return m.MathTex("a^2", "+", "b^2")
+    if "text" in names or "text_mobject" in names:
+        return m.Text("Manim")
+    if "decimal_mob" in names:
+        return m.DecimalNumber(0, font_size=96)
+    if "arrow" in names:
+        return m.Arrow(m.LEFT * 2, m.RIGHT * 2)
+    return m.Square(color=m.BLUE, fill_opacity=0.5)
+
+
+def look(source, number):
+    """Show what a call makes: a shape as it is, or the frames of an animation."""
+    m.config.__init__()
+    m.config.pixel_width, m.config.pixel_height, m.config.frame_rate = GLANCE
+    kind = getattr(m, source.removeprefix("m.").partition("(")[0])
+    if not (is_shape := issubclass(kind, m.Mobject)):
+        m.config.frame_height = 4.5  # closer, as the subject is small
+
+    class Look(m.ThreeDScene if is_shape and "ThreeD" in str(kind.__mro__) else m.Scene):
+        def construct(self):
+            it = subject(kind)
+            it.generate_target().shift(m.RIGHT * 2).set_color(m.YELLOW)
+            it.save_state()
+            made = eval(source, {"m": m, "np": np, "it": it, "self": self})
+            if not is_shape:
+                return self.play(made, run_time=1)
+            if isinstance(self, m.ThreeDScene):
+                self.set_camera_orientation(phi=60 * m.DEGREES, theta=-45 * m.DEGREES)
+            size = max(made.width / 11, made.height / 5.5)
+            # all of a plane is seen, and most of a circle, but a dot is still a dot
+            self.add(made.scale(min(4, 1 / size) if size else 1).center())
+            self.wait(1 / GLANCE[2])
+
+    frames = []
+    Look().render(take=frames.append)
+    replay = m._engine.Replay(b"".join(frames))
+    shown = b"".join(map(replay.render, range(1 if is_shape else replay.frames)))
+    if np.frombuffer(shown, np.uint8).reshape(-1, 4)[:, :3].max() < 30:
+        raise ValueError("there is nothing to see of it")
+    width, height = replay.size
+    send(LOOK, number, width << 16 | height, shown)
+
+
+def png(size, pixels):
+    """A picture as a PNG file."""
+    (width, height), row = size, size[0] * 4
+    lines = b"".join(b"\0" + pixels[at : at + row] for at in range(0, len(pixels), row))
+    parts = [
+        (b"IHDR", struct.pack(">2I5B", width, height, 8, 6, 0, 0, 0)),
+        (b"IDAT", zlib.compress(lines)),
+        (b"IEND", b""),
+    ]
+    return b"\x89PNG\r\n\x1a\n" + b"".join(
+        struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body))
+        for tag, body in parts
+    )
+
+
+def record(source, path, stale, still=None, picture=False):
     """Record the project as a take, or its one frame at a time; tell where its layers are."""
     kind, config, out = load(source, path), m.config, []
     ratio = min(1, PREVIEW_HEIGHT / min(config.pixel_width, config.pixel_height))
@@ -451,8 +518,10 @@ def record(source, path, stale, still=None):
     empty = np.full((len(scene.layers), 4), np.nan, "<f4")
     frames = range(replay.frames) if still is None else scene.boxes
     boxes = b"".join(scene.boxes.get(i, empty).tobytes() for i in frames)
-    if still is None:
-        mix(film)
+    if picture:
+        send(PICTURE, body=base64.b64encode(png(replay.size, replay.render(0))))
+    elif still is None:
+        write_sound(film)
         send(TAKE, replay.frames, round(config.frame_rate * 1000), boxes)
     else:
         send(BOXES, 1, 0, boxes)
@@ -490,7 +559,7 @@ def requests(stream, inbox):
 
 
 def serve():
-    """Answer each request once, in order: `take`, `still`, `frame` or `export`."""
+    """Answer each request once, in order; `look` only if no later one has come."""
     sys.modules["manim_gui"] = sys.modules["__main__"]
     sys.stdout = sys.stderr  # a scene's prints are not messages
     inbox = queue.Queue()
@@ -514,6 +583,15 @@ def serve():
             elif verb == "still":
                 path = words[0]
                 record(source, path, lambda: False, float(words[1]))
+            elif verb == "picture":
+                path = words[0]
+                record(source, path, lambda: False, float(words[1]), picture=True)
+            elif verb == "look":
+                if all(verb != "look" for verb, _, _ in list(inbox.queue)):
+                    try:
+                        look(source, int(words[0]))
+                    except Exception:  # some make nothing without more than their samples
+                        send(LOOK, int(words[0]))
             elif verb == "frame" and replay is not None:
                 frame = min(int(words[0]), replay.frames - 1)
                 send(FRAME, *replay.size, replay.render(frame))

@@ -74,6 +74,10 @@ impl Script {
         }
     }
 
+    pub const fn count(&self) -> usize {
+        self.rows.len()
+    }
+
     pub fn records(&self) -> impl Iterator<Item = Record<'_>> {
         self.rows.iter().filter_map(|row| next_record(&self.source, row.at))
     }

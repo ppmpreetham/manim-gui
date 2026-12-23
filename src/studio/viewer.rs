@@ -15,9 +15,9 @@ use crate::{
     project::{Field, Value},
 };
 use gpui_kit::{
-    AnyElement, App, BorderStyle, Bounds, Context, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, Pixels, Point, SharedString, StatefulInteractiveElement, Styled,
-    Window,
+    AnyElement, App, BorderStyle, Bounds, ClickEvent, Context, Div, InteractiveElement,
+    IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, SharedString,
+    StatefulInteractiveElement, Styled, Window,
     assets::IconName,
     base::ElementExt,
     black, canvas,
@@ -46,6 +46,9 @@ impl Studio {
             }
             window.paint_quad(outline(screen, edge, BorderStyle::Solid));
         };
+        // a press on a layer selects it and goes on to move it; one beside them all frames them
+        let held =
+            if self.is_held(self.press) { Gesture::Move } else { Gesture::Frame(self.press) };
         let stage = div()
             .id("stage")
             .relative()
@@ -60,9 +63,15 @@ impl Studio {
                 }
             }))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::pick))
+            .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                let on = this.layer_at(event.position()).map(Selection::Record);
+                this.click_on(on.unwrap_or(Selection::Project), event.modifiers(), cx);
+            }))
+            .on_drag(held, unseen)
             .on_drop(cx.listener(Self::drop_on_stage))
             .child(canvas(|_, _, _| {}, paint).absolute().size_full())
-            .children(self.handles(cx));
+            .children(self.held_layers().filter_map(|layer| self.handles(layer, cx)))
+            .children(self.frame(cx));
         v_flex().size_full().child(stage).child(self.transport(cx))
     }
 
@@ -101,18 +110,53 @@ impl Studio {
         hit.map(|(_, (at, _))| at)
     }
 
+    /// Whether a layer that is held is at a place.
+    fn is_held(&self, place: Point<Pixels>) -> bool {
+        self.held_layers().filter_map(|layer| self.place_of(layer)).any(|own| own.contains(&place))
+    }
+
     /// Selects what the pointer is pressed on. What is selected already stays so while the press
     /// is on it, or on a handle around it, to be dragged; a second click goes to what is in front.
     fn pick(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.commit(window, cx);
         self.focus.focus(window, cx);
-        let own = self.selected_layer().and_then(|at| self.place_of(at));
         let front = self.layer_at(event.position);
-        let on_own = own.is_some_and(|own| own.contains(&event.position));
+        if event.modifiers.shift || event.modifiers.secondary(cx) {
+            if let Some(front) = front {
+                self.press_on(Selection::Record(front), event.modifiers, cx);
+            }
+            return cx.notify();
+        }
+        let own = self.held_layers().last().and_then(|at| self.place_of(at));
         let by_own = own.is_some_and(|own| own.dilate(HANDLES).contains(&event.position));
-        if event.click_count > 1 || !(on_own || by_own && front.is_none()) {
+        if event.click_count > 1 || !(self.is_held(event.position) || by_own && front.is_none()) {
             self.select(front.map_or(Selection::Project, Selection::Record), cx);
         }
+        cx.notify();
+    }
+
+    /// Selects the layers a frame touches, with those that were selected as it was begun.
+    pub(super) fn select_within(&mut self, frame: Bounds<Pixels>) {
+        self.chosen.copy(&self.before.chosen);
+        for (nth, (at, layer)) in self.project.layers().enumerate() {
+            let own = Selection::Record(at);
+            if !layer.is("locked")
+                && !self.chosen.has(own)
+                && self.place(nth).is_some_and(|place| place.intersects(&frame))
+            {
+                self.chosen.add(own);
+            }
+        }
+    }
+
+    /// The frame being drawn around layers.
+    fn frame(&self, cx: &Context<Self>) -> Option<Div> {
+        let Some(Gesture::Frame(to)) = self.drag else { return None };
+        let frame = Bounds::from_corners(self.press.min(&to), self.press.max(&to));
+        let at = frame.origin - self.stage.origin;
+        let blue = cx.theme().blue;
+        let frame = div().absolute().left(at.x).top(at.y).w(frame.size.width).h(frame.size.height);
+        Some(frame.border_1().border_color(blue).bg(blue.opacity(0.12)))
     }
 
     /// Adds a shape where it is dropped; anything else goes to the layer it is dropped on.
@@ -131,17 +175,12 @@ impl Studio {
         }
     }
 
-    /// The outline of the selected layer: drag it to move, a corner to grow, the knob to turn.
-    fn handles(&self, cx: &Context<Self>) -> Option<AnyElement> {
-        let layer = self
-            .selected_layer()
-            .filter(|at| !self.project.record(*at).is_some_and(|r| r.is("locked")))?;
+    /// The outline of a layer that is selected: drag it to move, a corner to grow, the knob to
+    /// turn. Only the main one has these; the others go along.
+    fn handles(&self, layer: usize, cx: &Context<Self>) -> Option<AnyElement> {
         let own = self.place_of(layer)?;
         let bounds = own.dilate(px(6.));
         let at = bounds.origin - self.stage.origin;
-        let read = |property| self.project.read(pose(layer, property), self.player.time);
-        let from = if let Value::Point(from) = read(0) { from } else { [0.; 3] };
-        let (scale, turn) = (read(1).number().unwrap_or(1.), read(2).number().unwrap_or(0.));
         let knob = |id: &'static str| {
             div()
                 .id(id)
@@ -164,7 +203,7 @@ impl Studio {
                         knob.cursor_nesw_resize()
                     }
                 })
-                .on_drag(Gesture::Grow(layer, scale, own.center()), unseen)
+                .on_drag(Gesture::Grow(own.center()), unseen)
         };
         let outline = div()
             .id(("handles", layer))
@@ -176,18 +215,21 @@ impl Studio {
             .border_1()
             .border_color(cx.theme().blue)
             .cursor_move()
-            .on_drag(Gesture::Move(layer, from), unseen)
-            .child(corner("top-left", false, false))
-            .child(corner("top-right", true, false))
-            .child(corner("bottom-left", false, true))
-            .child(corner("bottom-right", true, true))
-            .child(
-                knob("turn")
-                    .top(px(-24.))
-                    .left(bounds.size.width / 2. + half)
-                    .cursor_grab()
-                    .on_drag(Gesture::Turn(layer, turn, own.center()), unseen),
-            );
+            .on_drag(Gesture::Move, unseen)
+            .when(self.selected_layer() == Some(layer), |outline| {
+                outline
+                    .child(corner("top-left", false, false))
+                    .child(corner("top-right", true, false))
+                    .child(corner("bottom-left", false, true))
+                    .child(corner("bottom-right", true, true))
+                    .child(
+                        knob("turn")
+                            .top(px(-24.))
+                            .left(bounds.size.width / 2. + half)
+                            .cursor_grab()
+                            .on_drag(Gesture::Turn(own.center()), unseen),
+                    )
+            });
         Some(outline.into_any_element())
     }
 

@@ -17,11 +17,14 @@ pub use phrase::Call;
 pub use record::{Key, Record, Verb};
 pub use value::{HOLD, Number, Quoted, SMOOTH, Value, unquoted};
 
-use crate::{catalog::SETTINGS, config::SHORTEST};
+use crate::{
+    catalog::SETTINGS,
+    config::{RUNTIME, RUNTIME_FILE, SHORTEST},
+};
 use draft::put;
 use history::History;
 use script::Script;
-use std::{fmt::Display, ops::Range};
+use std::{fmt::Display, fs::write, io::Result, ops::Range, path::Path};
 
 /// What a new project holds.
 const TEMPLATE: &str = include_str!("project/template.py");
@@ -71,9 +74,23 @@ impl Project {
         self.script.source()
     }
 
+    /// Writes the project, and beside it the runtime it imports, so that it renders by itself.
+    ///
+    /// # Errors
+    /// If either file cannot be written.
+    pub fn save_to(&self, path: &Path) -> Result<()> {
+        write(path, self.source())?;
+        write(path.with_file_name(RUNTIME_FILE), RUNTIME)
+    }
+
     /// Changes with every change of the source.
     pub const fn revision(&self) -> u32 {
         self.revision
+    }
+
+    /// How many records there are.
+    pub const fn count(&self) -> usize {
+        self.script.count()
     }
 
     pub fn records(&self) -> impl Iterator<Item = Record<'_>> {
@@ -107,6 +124,11 @@ impl Project {
     /// The record on a line of the source, counted from 1.
     pub fn on_line(&self, line: usize) -> Option<usize> {
         self.script.on_line(line)
+    }
+
+    /// Everything before the first record.
+    pub fn settings(&self) -> &str {
+        self.script.preamble()
     }
 
     // ── settings ──────────────────────────────────────────────────────────────
@@ -173,6 +195,24 @@ impl Project {
     /// Begins an edit that is undone on its own.
     pub fn begin(&mut self) {
         self.history.begin();
+    }
+
+    /// Becomes the same as another project, by one edit of what differs. Whether anything did.
+    pub fn take_on(&mut self, other: &Self) -> bool {
+        let (own, new) = (self.source(), other.source());
+        if own == new {
+            return false;
+        }
+        let same = own.bytes().zip(new.bytes()).take_while(|(a, b)| a == b).count();
+        let start = own.floor_char_boundary(same);
+        let (own, new) = (&own[start..], &new[start..]);
+        let same = own.bytes().rev().zip(new.bytes().rev()).take_while(|(a, b)| a == b).count();
+        let end = own.ceil_char_boundary(own.len() - same);
+        let len = own.len();
+        self.begin();
+        self.history.draft().push_str(&new[..new.len() - (len - end)]);
+        self.commit(start..start + end);
+        true
     }
 
     /// Takes back what the present edit did, for a drag to do it again from where it began.

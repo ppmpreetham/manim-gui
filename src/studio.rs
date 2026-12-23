@@ -3,8 +3,10 @@
 mod clips;
 mod commands;
 mod control;
+mod disk;
 mod files;
 mod gesture;
+mod glance;
 mod goods;
 mod graph;
 mod inspector;
@@ -14,6 +16,7 @@ mod library;
 mod media;
 mod picker;
 mod player;
+mod selection;
 mod timeline;
 mod toolbar;
 mod typing;
@@ -23,13 +26,14 @@ pub use commands::bind_keys;
 
 use crate::{
     config::{INSPECTOR_WIDTH, LIBRARY_WIDTH, PANEL_LIMITS, TIMELINE_HEIGHT},
-    engine::Answers,
+    engine::{Answer, Answers},
     project::{Field, Project},
 };
 use files::Export;
 use gesture::Gesture;
+use glance::Asked;
 use gpui_kit::{
-    AppContext, Bounds, Context, Entity, FocusHandle, FontFeatureTag, FontFeatures,
+    AppContext, Bounds, Context, DevicePixels, Entity, FocusHandle, FontFeatureTag, FontFeatures,
     InteractiveElement, IntoElement, MouseDownEvent, ParentElement, Pixels, Point, Render, Styled,
     Subscription, Window,
     component::{
@@ -39,46 +43,51 @@ use gpui_kit::{
         resizable::{h_resizable, resizable_panel, v_resizable},
         v_flex,
     },
-    div,
+    div, size,
 };
 use label::label;
 use library::Shelf;
 use picker::Picker;
 use player::{Engine, Player, boot};
+use selection::{Chosen, Selection};
 use std::{
     fmt::Display,
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 use typing::Editing;
 
-/// What the inspector shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Selection {
-    Project,
-    Camera,
-    Record(usize),
-    Key(usize, usize),
+/// What was so when the pointer was pressed, for a drag that is given up.
+#[derive(Default)]
+struct Before {
+    chosen: Chosen,
+    time: f32,
+    is_saved: bool,
 }
 
 /// The editor.
 pub struct Studio {
     project: Project,
     path: Option<PathBuf>,
+    /// When the file was last written, as far as is known here.
+    written: Option<SystemTime>,
     /// The revision that is on the disk.
     saved: u32,
     player: Player,
     export: Option<Export>,
-    selection: Selection,
+    chosen: Chosen,
     editing: Option<Editing>,
     input: Entity<InputState>,
     search: Entity<InputState>,
     picker: Picker,
     shelf: Shelf,
+    asked: Asked,
     /// Whether only the selected layer's clips and keys are listed.
     compact: bool,
-    /// Where the pointer was pressed, and whether it has dragged something since.
+    /// Where the pointer was pressed, how it was then, and what it has dragged since.
     press: Point<Pixels>,
-    dragging: bool,
+    before: Before,
+    drag: Option<Gesture>,
     /// The inside of the window, the picture's part of it, and the timeline's.
     room: Bounds<Pixels>,
     stage: Bounds<Pixels>,
@@ -86,7 +95,7 @@ pub struct Studio {
     zoom: f32,
     scroll: Pixels,
     focus: FocusHandle,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 impl Studio {
@@ -102,6 +111,7 @@ impl Studio {
             }),
             cx.subscribe_in(&search, window, |_, _, _: &InputEvent, _, cx| cx.notify()),
             cx.observe_self(Self::settle),
+            Self::give_up_on_escape(cx),
         ];
         let focus = cx.focus_handle();
         focus.focus(window, cx);
@@ -115,17 +125,20 @@ impl Studio {
             saved: project.revision(),
             project,
             path: None,
+            written: None,
             player: Player::new(Engine::Gone, 0.),
             export: None,
-            selection: Selection::Project,
+            chosen: Chosen::default(),
             editing: None,
             input,
             search,
             picker: Picker::new(window, cx),
             shelf: Shelf::Shapes,
+            asked: Asked::default(),
             compact: false,
             press: Point::default(),
-            dragging: false,
+            before: Before::default(),
+            drag: None,
             room: Bounds::default(),
             stage: Bounds::default(),
             track: Bounds::default(),
@@ -135,6 +148,7 @@ impl Studio {
             _subscriptions: subscriptions,
         };
         this.start_engine(window, cx);
+        Self::watch(window, cx);
         if let Some(file) = file {
             this.open_file(file, window, cx);
         }
@@ -163,7 +177,13 @@ impl Studio {
             while let Ok(next) = cx.background_spawn(async move { answers.next() }).await {
                 answers = next;
                 let heard = this.update_in(cx, |this, window, cx| {
-                    this.player.answer(answers.view(), window);
+                    match answers.view() {
+                        Answer::Look { number, width, height, frames } => {
+                            let size = size(width, height).map(|side| DevicePixels(side as i32));
+                            this.show_glance(number, size, frames, window, cx);
+                        }
+                        answer => this.player.answer(answer, window),
+                    }
                     cx.notify();
                 });
                 if heard.is_err() {
@@ -182,35 +202,15 @@ impl Studio {
     /// After any change: lists the timeline again, and asks for the picture that is due.
     fn settle(&mut self, cx: &mut Context<Self>) {
         let path = self.path.as_deref().unwrap_or(Path::new("<scene>"));
-        if self.player.catch_up(&self.project, path, self.dragging).is_err() {
+        if self.player.catch_up(&self.project, path, self.is_changing()).is_err() {
             self.player.engine = Engine::Gone;
             cx.notify();
         }
-        self.player.hear(&self.project, self.dragging);
+        self.player.hear(&self.project, self.is_changing());
     }
 
     fn report(&self, note: Notification, window: &mut Window, cx: &mut Context<Self>) {
         window.push_notification(note, cx);
-    }
-
-    // ── what is selected ──────────────────────────────────────────────────────
-
-    fn select(&mut self, selection: Selection, cx: &mut Context<Self>) {
-        self.selection = selection;
-        cx.notify();
-    }
-
-    /// The record that is selected, or whose key is.
-    const fn selected(&self) -> Option<usize> {
-        match self.selection {
-            Selection::Record(at) | Selection::Key(at, _) => Some(at),
-            Selection::Project | Selection::Camera => None,
-        }
-    }
-
-    /// The layer that is selected, or that what is selected acts on.
-    fn selected_layer(&self) -> Option<usize> {
-        self.project.layer_of(self.selected()?)
     }
 
     // ── edits ─────────────────────────────────────────────────────────────────
@@ -222,8 +222,23 @@ impl Studio {
         cx.notify();
     }
 
+    /// Makes one change to a field of the main thing that is selected, and to those of the others.
+    fn edit_field(
+        &mut self,
+        field: Field,
+        cx: &mut Context<Self>,
+        mut change: impl FnMut(&mut Project, Field, f32),
+    ) {
+        let time = self.player.time;
+        self.project.begin();
+        self.chosen.each_field(&mut self.project, field, |project, own| change(project, own, time));
+        cx.notify();
+    }
+
     fn write(&mut self, field: Field, value: impl Display, cx: &mut Context<Self>) {
-        self.edit(cx, |project, time| project.write_field(field, time, value));
+        self.edit_field(field, cx, |project, field, time| {
+            project.write_field(field, time, &value);
+        });
     }
 }
 
@@ -253,10 +268,10 @@ impl Render for Studio {
             .font_features(FontFeatures::new([(FontFeatureTag::expect_valid(*b"tnum"), 1)]))
             .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, _| {
                 this.press = event.position;
+                this.before.time = this.player.time;
             }))
             .capture_any_mouse_up(cx.listener(|this, _, _, cx| {
-                if this.dragging {
-                    this.dragging = false;
+                if this.drag.take().is_some() {
                     cx.notify();
                 }
             }))

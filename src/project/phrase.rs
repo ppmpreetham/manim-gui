@@ -39,11 +39,13 @@ impl Display for Call<'_> {
         if matches!(entry.role, Role::Constant | Role::Value | Role::Scene) {
             return Ok(());
         }
-        let needed = entry.params.iter().filter(|param| !param.sample.is_empty());
+        let positional = entry.positional();
+        let params = entry.params.iter().enumerate();
+        let needed = params.filter(|(_, param)| !param.sample.is_empty());
         f.write_str("(")?;
-        needed.enumerate().try_for_each(|(place, param)| {
+        needed.enumerate().try_for_each(|(place, (own, param))| {
             let comma = if place > 0 { ", " } else { "" };
-            let (name, equals) = if param.many { ("", "") } else { (param.name, "=") };
+            let (name, equals) = if own < positional { ("", "") } else { (param.name, "=") };
             write!(f, "{comma}{name}{equals}{}", Onto(param.sample, layer))
         })?;
         f.write_str(")")

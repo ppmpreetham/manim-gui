@@ -4,7 +4,7 @@ use super::{Selection, Studio};
 use crate::{
     config::SHORTEST,
     macros::chord,
-    project::{Field, Number, Verb},
+    project::{Field, Number, Project, Verb},
 };
 use gpui_kit::{
     Action, App, Context, Div, InteractiveElement, KeyBinding, KeyDownEvent, SharedString, actions,
@@ -25,6 +25,8 @@ actions!(
         Redo,
         Delete,
         Duplicate,
+        SelectAll,
+        Deselect,
         Forward,
         Backward,
         Hide,
@@ -75,6 +77,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(chord!("shift-z"), Redo, HERE),
         KeyBinding::new(chord!("y"), Redo, HERE),
         KeyBinding::new(chord!("d"), Duplicate, HERE),
+        KeyBinding::new(chord!("a"), SelectAll, HERE),
+        KeyBinding::new("escape", Deselect, HERE),
         KeyBinding::new(chord!("]"), Forward, HERE),
         KeyBinding::new(chord!("["), Backward, HERE),
         KeyBinding::new("delete", Delete, HERE),
@@ -152,6 +156,10 @@ impl Studio {
             .on_action(cx.listener(|this, _: &Redo, _, cx| this.turn(false, cx)))
             .on_action(cx.listener(|this, _: &Delete, _, cx| this.delete(cx)))
             .on_action(cx.listener(|this, _: &Duplicate, _, cx| this.duplicate(cx)))
+            .on_action(cx.listener(|this, _: &SelectAll, _, cx| this.select_all(cx)))
+            .on_action(cx.listener(|this, _: &Deselect, _, cx| {
+                this.select(Selection::Project, cx);
+            }))
             .on_action(cx.listener(|this, _: &Forward, _, cx| this.reorder(true, cx)))
             .on_action(cx.listener(|this, _: &Backward, _, cx| this.reorder(false, cx)))
             .on_action(cx.listener(|this, _: &Hide, _, cx| {
@@ -179,47 +187,44 @@ impl Studio {
             .on_action(cx.listener(|this, edit: &Edit, window, cx| match edit {
                 Edit::Write(field, value) => this.write(*field, value, cx),
                 Edit::Source(field) => this.type_source(*field, window, cx),
-                Edit::Key(field) => {
-                    this.edit(cx, |project, time| project.toggle_field_key(*field, time));
+                Edit::Key(field) => this.toggle_key(*field, cx),
+                Edit::Reset(field) => {
+                    this.edit_field(*field, cx, |project, field, _| project.reset(field));
                 }
-                Edit::Reset(field) => this.edit(cx, |project, _| project.reset(*field)),
             }))
     }
 
     /// Goes one step back, or forth again.
     fn turn(&mut self, back: bool, cx: &mut Context<Self>) {
         let turned = if back { self.project.undo() } else { self.project.redo() };
-        let count = self.project.records().count();
-        if turned && self.selected().is_some_and(|at| at >= count) {
-            self.selection = Selection::Project;
+        if turned {
+            self.chosen.keep_below(self.project.count());
         }
         cx.notify();
     }
 
+    /// Removes what is selected; the layer that one thing acted on is selected next.
     fn delete(&mut self, cx: &mut Context<Self>) {
-        let next = match self.selection {
-            Selection::Project | Selection::Camera => return,
-            Selection::Record(at) => {
-                let layer = self.project.layer_of(at).filter(|layer| *layer != at);
-                self.edit(cx, |project, _| project.remove(at));
-                layer.map_or(Selection::Project, Selection::Record)
-            }
-            Selection::Key(track, nth) => {
-                let layer = self.project.layer_of(track);
-                self.edit(cx, |project, _| project.remove_key(track, nth));
-                layer.map_or(Selection::Camera, Selection::Record)
-            }
+        let Some(at) = self.selected() else { return };
+        let layer = self.project.layer_of(at).filter(|layer| *layer != at);
+        let next = match self.chosen.main() {
+            _ if self.chosen.count() > 1 => Selection::Project,
+            Selection::Key(..) => layer.map_or(Selection::Camera, Selection::Record),
+            _ => layer.map_or(Selection::Project, Selection::Record),
         };
+        self.project.begin();
+        self.chosen.each(&mut self.project, |project, own, _| match own {
+            Selection::Record(at) => project.remove(at),
+            Selection::Key(track, nth) => project.remove_key(track, nth),
+            Selection::Project | Selection::Camera => {}
+        });
         self.select(next, cx);
     }
 
     fn duplicate(&mut self, cx: &mut Context<Self>) {
-        let Some(at) = self.selected() else { return };
-        let mut copy = None;
-        self.edit(cx, |project, _| copy = project.duplicate(at));
-        if let Some(at) = copy {
-            self.select(Selection::Record(at), cx);
-        }
+        self.project.begin();
+        self.chosen.duplicate(&mut self.project);
+        cx.notify();
     }
 
     /// Brings the selected layer in front of the next one, or puts it behind the last.
@@ -232,16 +237,45 @@ impl Studio {
         }
     }
 
-    /// Turns a flag of a record on or off.
+    /// Turns a flag of a record on or off, and with it those of the others that are selected.
     pub(super) fn toggle(&mut self, at: usize, flag: &str, cx: &mut Context<Self>) {
         let on = self.project.record(at).is_some_and(|record| record.is(flag));
-        self.edit(cx, |project, _| project.set_flag(at, flag, (!on).then_some("True")));
+        let value = (!on).then_some("True");
+        self.project.begin();
+        if !self.chosen.has(Selection::Record(at)) {
+            self.project.set_flag(at, flag, value);
+            return cx.notify();
+        }
+        self.chosen.each(&mut self.project, |project, own, _| {
+            let Selection::Record(at) = own else { return };
+            let has = |verb| verb == Verb::Layer || verb != Verb::Track && flag == "hidden";
+            if project.record(at).is_some_and(|record| has(record.verb)) {
+                project.set_flag(at, flag, value);
+            }
+        });
+        cx.notify();
     }
 
-    /// Moves an end of the selected record to the playhead.
+    /// Moves an end of what is selected to the playhead.
     fn trim(&mut self, end: fn(usize) -> Field, cx: &mut Context<Self>) {
         let Some(at) = self.selected() else { return };
-        self.edit(cx, |project, time| project.write_field(end(at), time, Number(time)));
+        self.edit_field(end(at), cx, |project, field, time| {
+            project.write_field(field, time, Number(time));
+        });
+    }
+
+    /// Adds or removes the keys of a field at the playhead: all, or none, as the main one goes.
+    pub(super) fn toggle_key(&mut self, field: Field, cx: &mut Context<Self>) {
+        let is_keyed = |project: &Project, field, time| {
+            let track = project.track_of(field).filter(|(_, track)| track.is_animated());
+            track.is_some_and(|(_, track)| track.key_at(time).is_some())
+        };
+        let keyed = is_keyed(&self.project, field, self.player.time);
+        self.edit_field(field, cx, |project, field, time| {
+            if is_keyed(project, field, time) == keyed {
+                project.toggle_field_key(field, time);
+            }
+        });
     }
 
     // ── the playhead ──────────────────────────────────────────────────────────

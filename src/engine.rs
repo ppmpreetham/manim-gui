@@ -7,6 +7,7 @@ use std::os::windows::process::CommandExt;
 use crate::config::{MANIMGX, PYTHON, PYTHONS, RUNTIME, RUNTIME_FILE};
 use std::{
     env::var_os,
+    fmt::Display,
     io::{Error, Read, Result, Write},
     path::Path,
     process::{ChildStdin, ChildStdout, Command, Stdio},
@@ -61,9 +62,19 @@ pub enum Answer<'a> {
     Exported(&'a str),
     /// Where the mix of the scene's sound is, before the take it is of; nowhere if it has none.
     Sound(&'a str),
+    /// The frames of what was looked at, one after another; none if it has no picture.
+    Look {
+        number: u32,
+        width: u32,
+        height: u32,
+        frames: &'a [u8],
+    },
+    /// A picture of the scene, as a PNG file in base64.
+    Picture(&'a str),
 }
 
 const FRAME: u32 = 3;
+const LOOK: u32 = 9;
 
 impl Link<Booting> {
     /// Starts an engine: the Python that is asked for, or one `uv` gets with ManimGX in it.
@@ -123,6 +134,19 @@ impl Link<Ready> {
         self.input.flush()
     }
 
+    /// Asks what a shape or an animation looks like, given the call that makes it.
+    pub fn look(&mut self, number: u32, call: impl Display) -> Result<()> {
+        let call = call.to_string();
+        write!(self.input, "look\t{number}\t{}\n{call}", call.len())?;
+        self.input.flush()
+    }
+
+    /// Asks for a picture of the scene at one time, as a file would have it.
+    pub fn picture(&mut self, path: &Path, time: f32, source: &str) -> Result<()> {
+        write!(self.input, "picture\t{}\t{time}\t{}\n{source}", path.display(), source.len())?;
+        self.input.flush()
+    }
+
     /// Asks for the scene to be written to a video.
     pub fn export(&mut self, path: &Path, video: &Path, source: &str) -> Result<()> {
         let (path, video) = (path.display(), video.display());
@@ -145,7 +169,7 @@ impl Answers {
         let [tag, .., size] = self.head;
         self.body.resize(size as usize, 0);
         self.output.read_exact(&mut self.body)?;
-        if tag == FRAME {
+        if matches!(tag, FRAME | LOOK) {
             self.body.as_chunks_mut::<4>().0.iter_mut().for_each(|pixel| pixel.swap(0, 2));
         }
         Ok(self)
@@ -164,6 +188,10 @@ impl Answers {
             [6, part, ..] => Answer::Progress(part as f32 / 1000.),
             [7, ..] => Answer::Exported(text()),
             [8, ..] => Answer::Sound(text()),
+            [LOOK, number, size, _] => {
+                Answer::Look { number, width: size >> 16, height: size & 0xffff, frames: body }
+            }
+            [10, ..] => Answer::Picture(text()),
             _ => Answer::Cut,
         }
     }
@@ -178,3 +206,21 @@ fn hide_console(command: &mut Command) {
 
 #[cfg(not(windows))]
 fn hide_console(_: &mut Command) {}
+
+#[cfg(test)]
+mod tests {
+    use crate::config::RUNTIME;
+
+    #[test]
+    fn nothing_of_the_runtime_takes_the_name_of_something_else() {
+        let names = || {
+            let lines = RUNTIME.lines();
+            lines
+                .filter_map(|line| line.strip_prefix("def ")?.split_once('('))
+                .map(|(name, _)| name)
+        };
+        for name in names() {
+            assert_eq!(names().filter(|other| *other == name).count(), 1, "{name}");
+        }
+    }
+}
