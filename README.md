@@ -12,8 +12,7 @@
 | **Animation previews on hover** | **MCP server for AI agents** |
 | ![An animation playing in a tooltip in the library](docs/hover.gif) | ![An agent building a scene in the open editor](docs/agent.gif) |
 
-Also: motion paths by dragging in the picture, audio in the preview, SVG and image import, undo for
-everything, and MP4 export.
+Also: sound in the preview, picture, SVG and audio import, undo and redo, and video export.
 
 ## Get it
 
