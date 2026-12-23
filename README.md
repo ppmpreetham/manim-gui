@@ -56,7 +56,6 @@ claude mcp add manim-gui -- /path/to/manim-gui --mcp
 
 Then ask for an animation. Open its file in the window to watch it being made; Ctrl+Z takes back
 what you do not like.
-editor: `manimgx render scene.py`.
 
 - Scenes run on [ManimGX](https://github.com/academa-labs/manimgx), Manim's API on a Rust engine.
   It opens scenes made here, not any Manim file.
