@@ -14,8 +14,11 @@ use gpui_kit::{
     AnyElement, ClickEvent, Context, Hsla, InteractiveElement, IntoElement, Modifiers, MouseButton,
     MouseDownEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled,
     assets::IconName,
+    black,
     component::{ActiveTheme, Icon, menu::ContextMenuExt},
-    div, px,
+    div,
+    prelude::FluentBuilder,
+    px,
 };
 
 impl Studio {
@@ -40,9 +43,8 @@ impl Studio {
                 .bottom_1()
                 .px_2()
                 .rounded_r(theme.radius)
-                .border_l_2()
-                .border_color(theme.cyan)
-                .bg(theme.cyan.opacity(0.25))
+                .bg(solid(theme.cyan))
+                .text_color(black())
                 .text_xs()
                 .cursor_move()
                 .child(SharedString::new(record.title()))
@@ -68,7 +70,7 @@ impl Studio {
                 .bottom_0()
                 .w(EDGE)
                 .cursor_ew_resize()
-                .hover(|style| style.bg(color))
+                .hover(|style| style.bg(black().opacity(0.25)))
                 .on_drag(Gesture::Trim(end, from), unseen)
         };
         let width = px((record.end - record.start) * self.scale()).max(px(3.));
@@ -82,9 +84,11 @@ impl Studio {
             .px_3()
             .rounded(cx.theme().radius)
             .overflow_hidden()
-            .bg(color.opacity(if record.is("hidden") { 0.12 } else { 0.35 }))
-            .border_1()
-            .border_color(color)
+            .bg(solid(color))
+            .text_color(black())
+            .when(record.is("hidden"), |bar| {
+                bar.bg(color.opacity(0.25)).text_color(cx.theme().muted_foreground)
+            })
             .text_xs()
             .truncate()
             .cursor_move()
@@ -151,4 +155,9 @@ impl Studio {
                 })
             })
     }
+}
+
+/// A color of the theme, light enough for black text on it in any theme.
+const fn solid(color: Hsla) -> Hsla {
+    Hsla { l: 0.68, a: 1., ..color }
 }

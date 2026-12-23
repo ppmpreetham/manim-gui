@@ -1,13 +1,19 @@
 <h1 align="center">manim-gui</h1>
 <p align="center">A motion editor for <a href="https://www.manim.community">Manim</a>. Drag, keyframe, export.</p>
 
-![Scrubbing a scene in manim-gui](docs/timeline.gif)
+![Orbiting the camera around a 3D surface, with its keyframes on the timeline](docs/camera-3d.gif)
+<p align="center"><b>3D camera</b>: keyframe tilt, orbit and zoom around real surfaces</p>
 
-| Select several, move them together | Pick colors live |
+| Keyframes and easing | Live LaTeX |
 | --- | --- |
-| ![Drawing a frame around four shapes and moving them](docs/select.gif) | ![Changing a shape's fill on the color wheel](docs/color.gif) |
-| **Hover to see what it does** | **Let your agent animate** |
-| ![The Create animation playing in a tooltip](docs/hover.gif) | ![An agent adding shapes to an open scene](docs/agent.gif) |
+| ![Four circles moving between the same keyframes with different easings](docs/easing.gif) | ![Typing LaTeX and seeing it typeset in the scene](docs/latex.gif) |
+| **Multi-select editing** | **Color wheel, ring and CIE picker** |
+| ![Selecting four shapes with a marquee and moving them](docs/multi-select.gif) | ![Changing a fill color on the wheel while the scene updates](docs/color.gif) |
+| **Animation previews on hover** | **MCP server for AI agents** |
+| ![An animation playing in a tooltip in the library](docs/hover.gif) | ![An agent building a scene in the open editor](docs/agent.gif) |
+
+Also: motion paths by dragging in the picture, audio in the preview, SVG and image import, undo for
+everything, and MP4 export.
 
 ## Get it
 
