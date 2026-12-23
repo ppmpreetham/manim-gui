@@ -58,3 +58,9 @@ pub const MEDIA: &[(&str, &str)] = &[
 pub const CLIP_LENGTH: f32 = 1.;
 /// The shortest a scene gets, in seconds.
 pub const SHORTEST: f32 = 0.1;
+
+/// How many frames a second the preview's mix of the sound has.
+pub const MIX_RATE: u32 = 48_000;
+
+/// How far the picture may be from the sound before it is moved, in seconds.
+pub const DRIFT: f32 = 0.04;

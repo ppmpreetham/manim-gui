@@ -7,6 +7,7 @@ mod config;
 mod engine;
 mod macros;
 mod project;
+mod sound;
 mod studio;
 
 use gpui_kit::{

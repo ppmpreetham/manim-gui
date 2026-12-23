@@ -13,6 +13,7 @@ manimgx render scene.py
 ## Run it
 
 You need Rust and [uv](https://docs.astral.sh/uv/). On its first start `uv` downloads ManimGX, and Python 3.13 or later if there is none.
+On Linux, building also needs the ALSA headers (`libasound2-dev`).
 
 ```sh
 cargo run --release              # a new project
@@ -31,6 +32,7 @@ To use a Python that already has `manimgx==0.1.1`, name it in `MANIM_GUI_PYTHON`
   value adds or changes a key. Right-click a key for its easing.
 - **Transform**: drag a layer to move it, a corner to scale it, the knob to turn it. Shift keeps to
   one axis, or to steps of 15°.
+- **Hear**: play, and the scene's sound plays along; the speaker beside the clock mutes it.
 - **Time**: drag bars and keys; they snap to each other and to frames unless Alt is held. Ctrl with
   the wheel zooms.
 
@@ -52,6 +54,7 @@ On macOS, Ctrl is ⌘.
 | --- | --- |
 | `src/project` | The scene source: one string, read in place and edited by replacing pieces of it |
 | `src/catalog` | Everything ManimGX has, as static tables |
+| `src/sound.rs` | Plays the mix ManimGX made of the scene's sound |
 | `src/engine.rs` | The link to the ManimGX process; its type says whether it is ready |
 | `src/studio` | The window |
 | `python/manim_gui.py` | The timeline runtime a project imports, and the preview's worker |
@@ -66,6 +69,5 @@ cargo fmt
 
 ## Limits
 
-- The preview is silent. An export has the sound.
 - Handles in the picture are for flat scenes; they do not follow a tilted 3D camera.
 - Opening works for scenes this editor made, not for any ManimGX file.

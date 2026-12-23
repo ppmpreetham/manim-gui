@@ -179,6 +179,7 @@ impl Studio {
             self.player.engine = Engine::Gone;
             cx.notify();
         }
+        self.player.hear(&self.project, self.dragging);
     }
 
     fn report(&self, note: Notification, window: &mut Window, cx: &mut Context<Self>) {

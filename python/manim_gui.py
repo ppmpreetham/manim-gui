@@ -4,11 +4,13 @@ A project file imports `Timeline` from here, so `manimgx render project.py` work
 editor. Run as a program, this file is the editor's preview worker (see `serve`).
 """
 
+import contextlib
 import math
 import os
 import queue
 import struct
 import sys
+import tempfile
 import threading
 import traceback
 from fractions import Fraction
@@ -381,7 +383,9 @@ class Timeline:
 
 # ── the preview worker ────────────────────────────────────────────────────────
 PREVIEW_HEIGHT, PREVIEW_FPS = 720, 30
-READY, TAKE, BOXES, FRAME, CUT, FAILED, PROGRESS, EXPORTED = range(8)
+READY, TAKE, BOXES, FRAME, CUT, FAILED, PROGRESS, EXPORTED, SOUND = range(9)
+MIX = []
+"""The file of the last mix, for as long as the editor may play it."""
 
 
 def send(tag, a=0, b=0, body=b""):
@@ -390,6 +394,26 @@ def send(tag, a=0, b=0, body=b""):
     out.write(struct.pack("<4I", tag, a, b, len(body)))
     out.write(body)
     out.flush()
+
+
+def forget():
+    """Remove the last mix."""
+    while MIX:
+        with contextlib.suppress(OSError):
+            os.unlink(MIX.pop())
+
+
+def mix(film):
+    """Write the film's sound to a file of its own, in stereo, and tell the editor where it is."""
+    forget()
+    if (sound := film.soundtrack()) is None:
+        return send(SOUND)
+    handle, path = tempfile.mkstemp(".f32", "manim-gui-")
+    MIX.append(path)
+    with open(handle, "wb") as file:
+        sides = sound[:, [0, min(1, sound.shape[1] - 1)]]
+        file.write(np.clip(sides, -1, 1).astype("<f4", order="C"))
+    send(SOUND, body=path.encode())
 
 
 def load(source, path):
@@ -420,7 +444,7 @@ def record(source, path, stale, still=None):
 
     scene = kind()
     scene.still = still
-    scene.render(take=take)
+    film = scene.render(take=take)
     if stale():
         return None
     replay = m._engine.Replay(b"".join(out))
@@ -428,6 +452,7 @@ def record(source, path, stale, still=None):
     frames = range(replay.frames) if still is None else scene.boxes
     boxes = b"".join(scene.boxes.get(i, empty).tobytes() for i in frames)
     if still is None:
+        mix(film)
         send(TAKE, replay.frames, round(config.frame_rate * 1000), boxes)
     else:
         send(BOXES, 1, 0, boxes)
@@ -460,6 +485,7 @@ def requests(stream, inbox):
     while line := stream.readline():
         verb, *words, size = line.decode().rstrip("\n").split("\t")
         inbox.put((verb, words, stream.read(int(size)).decode()))
+    forget()
     os._exit(0)  # the editor is gone
 
 

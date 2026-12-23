@@ -59,6 +59,8 @@ pub enum Answer<'a> {
     /// How much of the video is written, from 0 to 1.
     Progress(f32),
     Exported(&'a str),
+    /// Where the mix of the scene's sound is, before the take it is of; nowhere if it has none.
+    Sound(&'a str),
 }
 
 const FRAME: u32 = 3;
@@ -161,6 +163,7 @@ impl Answers {
             [5, line, ..] => Answer::Failed { line, message: text() },
             [6, part, ..] => Answer::Progress(part as f32 / 1000.),
             [7, ..] => Answer::Exported(text()),
+            [8, ..] => Answer::Sound(text()),
             _ => Answer::Cut,
         }
     }

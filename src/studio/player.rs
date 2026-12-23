@@ -1,13 +1,21 @@
 //! What is on the screen, and what to ask the engine for next so that it is what it should be.
 
+use super::label::label;
 use crate::{
+    config::DRIFT,
     engine::{Answer, Answers, Booting, Link, Ready},
     project::Project,
+    sound::Speaker,
 };
 use gpui_kit::{
     Bounds, DevicePixels, DynamicTexture, Pixels, SharedString, Size, Window, point, px, size,
 };
-use std::{io::Result, mem::replace, path::Path, time::Instant};
+use std::{
+    io::Result,
+    mem::replace,
+    path::{Path, PathBuf},
+    time::Instant,
+};
 
 /// The engine, as far as it has come.
 pub enum Engine {
@@ -34,6 +42,12 @@ pub struct Player {
     pub engine: Engine,
     pub time: f32,
     pub fault: Option<Fault>,
+    pub muted: bool,
+    /// Why nothing is heard, if it should be.
+    pub silence: Option<SharedString>,
+    /// The mix of the take, and what plays it, if it has one.
+    mix: Option<PathBuf>,
+    speaker: Option<Speaker>,
     /// When playing began, and at what time of the scene.
     playing: Option<(Instant, f32)>,
     /// The one texture every frame is drawn into, and its size.
@@ -57,6 +71,10 @@ impl Player {
             engine,
             time,
             fault: None,
+            muted: false,
+            silence: None,
+            mix: None,
+            speaker: None,
             playing: None,
             picture: None,
             boxes: Vec::new(),
@@ -87,12 +105,45 @@ impl Player {
     pub fn play(&mut self, on: bool, duration: f32) {
         let from = if self.time >= duration - 1. / self.rate { 0. } else { self.time };
         self.playing = on.then(|| (Instant::now(), from));
+        self.silence = None;
+        self.hush();
     }
 
-    /// Moves the clock on, around to the start at the end.
+    /// Moves the clock on, around to the start at the end. The sound is not moved to the picture,
+    /// as that would be heard: the picture goes to where the sound is.
     pub fn tick(&mut self, duration: f32) {
-        if let Some((began, from)) = self.playing {
-            self.time = (from + began.elapsed().as_secs_f32()) % duration;
+        let Some((began, from)) = self.playing else { return };
+        let clock = from + began.elapsed().as_secs_f32();
+        let heard = self.speaker.as_ref().and_then(Speaker::time);
+        let time = heard.filter(|heard| (heard - clock).abs() > DRIFT).unwrap_or(clock);
+        if time >= duration {
+            self.seek(time % duration);
+        } else if time == clock {
+            self.time = time;
+        } else {
+            self.playing = Some((Instant::now(), time));
+            self.time = time;
+        }
+    }
+
+    /// Starts the sound where it should be heard, and stops it where not: it is of a take, so it
+    /// waits for one of the project as it is.
+    pub fn hear(&mut self, project: &Project, dragging: bool) {
+        let heard = self.is_playing() && !self.muted && !dragging && !self.is_behind(project);
+        self.speaker.take_if(|speaker| self.mix.is_none() || speaker.is_lost());
+        let Some(mix) = self.mix.as_deref().filter(|_| self.silence.is_none()) else { return };
+        let speaker = self.speaker.get_or_insert_with(Speaker::open);
+        if !heard {
+            speaker.stop();
+        } else if let Err(error) = speaker.play(mix, self.time) {
+            self.silence = Some(label(error));
+            self.speaker = None;
+        }
+    }
+
+    fn hush(&mut self) {
+        if let Some(speaker) = &mut self.speaker {
+            speaker.stop();
         }
     }
 
@@ -100,6 +151,7 @@ impl Player {
     pub fn seek(&mut self, time: f32) {
         self.time = time;
         self.playing = self.playing.map(|_| (Instant::now(), time));
+        self.hush();
     }
 
     /// Where a layer is in the picture as shown, each side from 0 to 1.
@@ -132,7 +184,10 @@ impl Player {
         if self.waiting > 0 && !overtaken {
             return Ok(());
         }
-        if self.shown != Some(want) {
+        // while it plays every picture is due, so after one of an edit the take goes first.
+        let takes = self.taken != Some(revision) && !dragging;
+        let seen = self.shown.is_some_and(|shown| shown.revision == revision);
+        if self.shown != Some(want) && !(takes && seen && self.playing.is_some()) {
             self.asked = Some(want);
             self.taking = None;
             self.waiting += 1;
@@ -142,7 +197,7 @@ impl Player {
                 link.still(path, self.time, project.source())
             };
         }
-        if self.taken != Some(revision) && !dragging {
+        if takes {
             self.taking = Some(revision);
             self.waiting += 1;
             return link.take(path, project.source());
@@ -162,6 +217,12 @@ impl Player {
                 return;
             }
             Answer::Boxes(boxes) => return self.keep_boxes(boxes, 1),
+            Answer::Sound(mix) => {
+                self.hush();
+                self.silence = None;
+                self.mix = (!mix.is_empty()).then(|| mix.into());
+                return;
+            }
             Answer::Take { frames, rate, boxes } if last => {
                 self.keep_boxes(boxes, frames);
                 self.rate = rate;

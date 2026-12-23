@@ -44,6 +44,7 @@ actions!(
         ZoomFit,
         Appearance,
         Restart,
+        Mute,
     ]
 );
 
@@ -163,6 +164,10 @@ impl Studio {
             .on_action(cx.listener(|this, _: &Play, _, cx| {
                 let on = !this.player.is_playing();
                 this.player.play(on, this.project.duration());
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &Mute, _, cx| {
+                this.player.muted = !this.player.muted;
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &Next, _, cx| this.step(1., cx)))

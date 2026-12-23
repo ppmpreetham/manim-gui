@@ -2,7 +2,7 @@
 
 use super::{
     Selection, Studio,
-    commands::{First, Last, Next, NextKey, Play, Previous, PreviousKey},
+    commands::{First, Last, Mute, Next, NextKey, Play, Previous, PreviousKey},
     gesture::{Gesture, unseen},
     goods::Goods,
     label::label,
@@ -194,6 +194,7 @@ impl Studio {
     fn transport(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let (time, duration) = (self.player.time, self.project.duration());
         let play = if self.player.is_playing() { IconName::Pause } else { IconName::Play };
+        let speaker = if self.player.muted { IconName::VolumeX } else { IconName::Volume2 };
         let clock = label(format_args!("{} / {}", Clock(time), Clock(duration)));
         h_flex()
             .relative()
@@ -210,6 +211,7 @@ impl Studio {
             .child(command::<Next>("next", IconName::StepForward, "Next frame"))
             .child(command::<NextKey>("next-key", IconName::ChevronLast, "Next key"))
             .child(command::<Last>("last", IconName::SkipForward, "To the end"))
+            .child(command::<Mute>("mute", speaker, "Sound on or off"))
             .child(
                 div()
                     .w(px(170.))

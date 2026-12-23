@@ -118,7 +118,10 @@ impl Studio {
             (Engine::Live(_), Some(fault)) => {
                 label(format_args!("Line {}: {}", fault.line, fault.message))
             }
-            (Engine::Live(_), None) => SharedString::new_static("Ready"),
+            (Engine::Live(_), None) => {
+                let silence = self.player.silence.as_ref();
+                silence.map_or("Ready".into(), |why| label(format_args!("No sound: {why}")))
+            }
         };
         let failed = self.player.fault.is_some() || matches!(self.player.engine, Engine::Gone);
         let faulty = self.faulty();
